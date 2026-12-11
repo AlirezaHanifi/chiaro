@@ -126,8 +126,8 @@ Amending the constitution uses `/speckit-constitution`, with a version bump and 
 `dev` is the default branch and `prod` holds what has been released; both are protected. Work on
 a `type/short-description` branch from `dev`, open a pull request into `dev` titled as a
 Conventional Commit (`feat(scope): …`, `fix: …`), and squash-merge it when CI passes. A release is
-a pull request from `dev` into `prod` (merge commit), then a tag `vX.Y.Z` on `prod`; CI builds the
-wheel and source archive and publishes a GitHub Release. Only `dev` and `hotfix/*` may be merged
+a pull request from `dev` into `prod` (merge commit), then a tag `vX.Y.Z` on `prod`, then `prod`
+merged back into `dev`; CI builds the wheel and source archive and publishes a GitHub Release. Only `dev` and `hotfix/*` may be merged
 into `prod`. Steps are in [RELEASING.md](RELEASING.md). Keep CHANGELOG.md's `## [Unreleased]`
 section current as you work.
 
