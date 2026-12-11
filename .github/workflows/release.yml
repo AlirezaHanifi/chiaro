@@ -86,7 +86,7 @@ jobs:
       - name: Extract release notes from CHANGELOG.md
         run: python3 scripts/check_release.py "$GITHUB_REF_NAME" --notes > release-notes.md
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release
           path: |
