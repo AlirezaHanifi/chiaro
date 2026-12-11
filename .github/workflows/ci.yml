@@ -1,0 +1,97 @@
+# Mirrors `make check`: lint, format check, Python tests (including the FFmpeg-based integration
+# and contract tests), web tests, typecheck and the web build. Also called by release.yml.
+# The branch protection on dev and prod requires these jobs (scripts/setup_branches.sh).
+name: CI
+
+on:
+  push:
+    branches: [dev, prod]
+  pull_request:
+    branches: [dev, prod]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Only dev (a release) and hotfix/* branches may be merged into prod. See RELEASING.md.
+  branch-flow:
+    name: Branch flow
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the source branch
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [ "$BASE" = prod ]; then
+            case "$HEAD" in
+              dev|hotfix/*) echo "$HEAD -> prod: allowed" ;;
+              *) echo "::error::Only dev or hotfix/* can be merged into prod (got $HEAD). Open the pull request against dev."; exit 1 ;;
+            esac
+          else
+            echo "$HEAD -> $BASE: allowed"
+          fi
+
+  python:
+    name: Python (lint, format, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+
+      # uv reads .python-version, so the interpreter matches local development.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Format check
+        run: uv run ruff format --check
+
+      - name: Tests
+        run: uv run pytest -q
+
+  web:
+    name: Web (tests, typecheck, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # react-router needs Node 22.22 or newer; vite and vitest need 22.12 or newer.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm --prefix web ci --no-audit --no-fund
+
+      - name: Tests
+        run: npm --prefix web test
+
+      - name: Typecheck
+        run: npm --prefix web run typecheck
+
+      - name: Build
+        run: npm --prefix web run build

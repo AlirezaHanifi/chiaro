@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Web
+web/node_modules/
+web/dist/
+*.log
+.env*
+
+# Built web app copied into the package at build time
+src/chiaro/api/static/*
+!src/chiaro/api/static/.gitkeep
+
+# Local data
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+.DS_Store
+
+# Demo library and catalog (make demo)
+/.demo/

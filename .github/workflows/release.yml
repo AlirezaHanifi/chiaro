@@ -1,0 +1,122 @@
+# Publishes a GitHub Release when a version tag is pushed (vX.Y.Z). See RELEASING.md.
+# No PyPI upload: the wheel and source archive are attached to the release.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify tag, versions and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Releases are cut from prod only: dev is merged into prod, then the merge is tagged.
+      - name: Check the tag is on prod
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/prod; then
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on prod. Tag a commit of prod (see RELEASING.md)."
+            exit 1
+          fi
+
+      # The script uses only the standard library (Python 3.11+, preinstalled on the runner).
+      - name: Check the tag against the three versions and the changelog
+        run: python3 scripts/check_release.py "$GITHUB_REF_NAME"
+
+  checks:
+    name: Checks
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build wheel and source archive
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # The web build copies the app into src/chiaro/api/static, which the wheel then includes.
+      - name: Build the web app
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+
+      # pyproject.toml lists the built (git-ignored) web app as an artifact of both archives.
+      - name: Build the wheel and source archive
+        run: uv build
+
+      - name: Verify the wheel ships the web app
+        run: |
+          python3 - <<'PY'
+          import glob, sys, zipfile
+          wheels = glob.glob("dist/*.whl")
+          if len(wheels) != 1:
+              sys.exit(f"expected one wheel in dist/, found {wheels}")
+          names = zipfile.ZipFile(wheels[0]).namelist()
+          if "chiaro/api/static/index.html" not in names:
+              sys.exit(f"{wheels[0]} does not contain chiaro/api/static/index.html")
+          print(f"{wheels[0]}: {len(names)} files, web app included")
+          PY
+          ls -l dist
+
+      - name: Extract release notes from CHANGELOG.md
+        run: python3 scripts/check_release.py "$GITHUB_REF_NAME" --notes > release-notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            dist/*
+            release-notes.md
+          if-no-files-found: error
+
+  release:
+    name: Create the GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=()
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" release/dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Chiaro ${TAG#v}" \
+            --notes-file release/release-notes.md \
+            "${flags[@]}"
