@@ -77,6 +77,14 @@ the minor version.
 
 6. Watch the **Release** run in GitHub Actions. When it is green, the release page has
    `chiaro-0.1.0-py3-none-any.whl` and `chiaro-0.1.0.tar.gz`.
+7. Merge `prod` back into `dev` with a merge commit, so `dev` has the release merge. Branch
+   protection requires the next release pull request to be up to date with `prod`, and `dev`
+   cannot be updated any other way. GitHub's "prod had recent pushes" banner points at this
+   pull request:
+
+   ```bash
+   gh pr create --base dev --head prod --title "chore: merge v0.1.0 into dev"
+   ```
 
 If the run fails before the release is created, fix the problem through `dev` and `prod` again,
 then move the tag: `git tag -fa v0.1.0 origin/prod -m "Chiaro 0.1.0"` and
@@ -90,8 +98,9 @@ For a fix that cannot wait for the next release:
 1. `git switch -c hotfix/short-description origin/prod`, fix it, raise the patch version
    (`make version V=0.1.1`) and add the `## [0.1.1]` changelog section.
 2. Pull request into `prod`, merged with a merge commit, then tag `prod` as in step 5.
-3. Bring the fix back: `gh pr create --base dev --head prod --title "chore: merge v0.1.1 into dev"`,
-   merged with a merge commit.
+3. Bring the fix back into `dev` as in step 7 of a release:
+   `gh pr create --base dev --head prod --title "chore: merge v0.1.1 into dev"`, merged with a
+   merge commit.
 
 ## First-time setup
 

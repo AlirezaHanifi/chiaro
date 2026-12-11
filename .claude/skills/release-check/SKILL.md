@@ -62,7 +62,7 @@ Only when the user asks to release. Follow [RELEASING.md](../../../RELEASING.md)
 `chore/release-vX.Y.Z` branch from `dev`, set the version, move the changelog entries under the new
 heading, `make check`, commit `chore(release): vX.Y.Z`, pull request into `dev`; then a pull
 request from `dev` into `prod` (merge commit, not squash), then
-`git tag -a vX.Y.Z origin/prod -m "Chiaro X.Y.Z"` and `git push origin vX.Y.Z`. Never push to `dev`
-or `prod` directly.
+`git tag -a vX.Y.Z origin/prod -m "Chiaro X.Y.Z"` and `git push origin vX.Y.Z`; last, a pull
+request from `prod` back into `dev` (merge commit). Never push to `dev` or `prod` directly.
 CI (`.github/workflows/release.yml`) verifies the tag, runs the checks, builds and publishes the
 GitHub Release. Report the Actions run link and the release page.
